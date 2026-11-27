@@ -272,6 +272,7 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
     <div class="links">
       <a href="#top" class="active">Home</a>
       <a href="#browse">Browse</a>
+      <a href="#" id="recoverBtn" title="Open mental recovery cards in a new tab">🧠 Recover</a>
     </div>
     <button class="iconbtn" id="missingBtn" title="Show not-downloaded papers" aria-pressed="false">👻</button>
     <button class="iconbtn" id="dlAllBtn" title="Download all papers by year range" aria-label="Download all papers">⬇</button>
@@ -952,6 +953,76 @@ $('#dlGo').onclick = async () => {
   closeDl();
   toast(`Saved ${entries.length} papers (${(size / 1048576).toFixed(1)} MB)`);
 };
+
+/* ---------- mental recovery cards (new tab) ---------- */
+const RECOVERY = [
+  {icon:'🌬️', title:'Cyclic Sighing', tag:'5-Minute Autonomic Reset',
+   mechanism:'A double inhale pops collapsed lung alveoli open to maximize gas exchange, while an extended exhale stimulates the vagus nerve to decelerate heart rate.',
+   protocol:'Inhale deeply through your nose, take a second sharp "top-off" inhale, then exhale slowly through your mouth for roughly twice the inhale duration; repeat for 5 minutes.',
+   payoff:'Stanford randomized controlled trials show cyclic sighing reduces physiological arousal and restores cognitive baseline faster than standard mindfulness meditation.'},
+  {icon:'😌', title:'Eyes-Closed Wakeful Rest', tag:'10-Minute Memory Consolidation',
+   mechanism:'Eliminating all sensory input triggers hippocampal sharp-wave ripples while flushing working-memory buffers.',
+   protocol:'Sit still with your eyes closed for 5 to 10 minutes immediately after dense problem-solving — no music, no podcasts, and no active planning.',
+   payoff:'Converts fragile short-term encoding into durable recall and prevents interference before your next study block.'},
+  {icon:'🌿', title:'40-Second Nature Micro-Breaks', tag:'Attention Restoration',
+   mechanism:'Sustained study depletes top-down prefrontal focus, whereas natural fractals engage effortless "soft fascination" without taxing executive control.',
+   protocol:'Gaze out a window at trees, clouds, or distant greenery for 40 to 90 seconds between intense problem sets.',
+   payoff:'Controlled attention experiments demonstrate that even a 40-second green view reverses vigilance decline and cuts careless errors on subsequent tasks.'},
+  {icon:'⚡', title:'Vigorous "Exercise Snacks"', tag:'3-Minute Neurochemical Flush',
+   mechanism:'Brief muscular exertion spikes cerebral blood flow, clears accumulated adenosine, and releases norepinephrine and dopamine.',
+   protocol:'Perform 2 to 3 minutes of stair climbs, bodyweight squats, or jumping jacks at roughly 70–80% effort.',
+   payoff:'Rapidly clears brain fog and restores alertness without causing physical exhaustion.'},
+  {icon:'🧩', title:'Low-Load Task Incubation', tag:'Default Mode Shift',
+   mechanism:'Simple, repetitive movement powers down the Task-Positive Network and activates the Default Mode Network to process complex concepts subconsciously.',
+   protocol:'Spend 5 to 10 minutes on an automatic, screen-free action such as light stretching, pacing, or clearing your desk.',
+   payoff:'Breaks mental fixation on stuck derivations or proofs and improves insight when you resume work.'}
+];
+const RECOVERY_INTRO = 'Effective mental recovery requires shutting down prefrontal executive load and shifting your autonomic nervous system out of sympathetic drive.';
+const RECOVERY_OUTRO = 'Match the protocol to your specific fatigue state: use cyclic sighing when feeling wired or stressed, eyes-closed wakeful rest directly after heavy encoding, and exercise snacks when sluggishness sets in.';
+function recoveryPage(){
+  const cards = RECOVERY.map(r => `
+    <article class="rcard">
+      <div class="rhead"><span class="ricon">${r.icon}</span><div><h2>${r.title}</h2><span class="rtag">${r.tag}</span></div></div>
+      <dl>
+        <dt>Mechanism</dt><dd>${r.mechanism}</dd>
+        <dt>Protocol</dt><dd>${r.protocol}</dd>
+        <dt>Payoff</dt><dd>${r.payoff}</dd>
+      </dl>
+    </article>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mental Recovery Protocols</title><style>
+:root{--bg:#0b1020;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.1);--text:#e9edfb;--muted:#9aa5c9;--accent:#818cf8}
+@media(prefers-color-scheme:light){:root{--bg:#eef1fb;--card:#fff;--line:#dde3f2;--text:#141a30;--muted:#57618a}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.wrap{max-width:860px;margin:0 auto;padding:48px 20px 64px}
+header{text-align:center;margin-bottom:30px}
+.eyebrow{display:inline-block;padding:5px 14px;border:1px solid var(--line);border-radius:999px;font-size:.8rem;color:var(--muted);margin-bottom:16px}
+h1{font-size:clamp(1.7rem,4vw,2.2rem);letter-spacing:-.02em;margin-bottom:12px}
+header p{color:var(--muted);max-width:560px;margin:0 auto}
+main{display:flex;flex-direction:column;gap:16px}
+.rcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.rhead{display:flex;gap:14px;align-items:flex-start;margin-bottom:14px}
+.ricon{font-size:1.9rem;line-height:1}
+.rhead h2{font-size:1.15rem;margin:0 0 4px}
+.rtag{font-size:.74rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+dl{display:flex;flex-direction:column;gap:12px}
+dt{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700}
+dd{font-size:.95rem}
+footer{text-align:center;color:var(--muted);font-size:.9rem;margin:36px auto 0;max-width:560px}
+</style></head><body><div class="wrap">
+<header><span class="eyebrow">🧠 Study recovery</span><h1>Mental Recovery Protocols</h1><p>${RECOVERY_INTRO}</p></header>
+<main>${cards}</main>
+<footer><p>${RECOVERY_OUTRO}</p></footer>
+</div></body></html>`;
+}
+function openRecovery(){
+  const blob = new Blob([recoveryPage()], {type:'text/html;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const w = window.open(url, '_blank');
+  if (!w){ URL.revokeObjectURL(url); toast('Popup blocked — allow pop-ups for this site'); }
+  else setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+$('#recoverBtn').addEventListener('click', e => { e.preventDefault(); openRecovery(); });
 
 /* ---------- search ---------- */
 const UNIT_INDEX = subjects.flatMap(s => s.units.map(u => ({subj: s.name, unit: u, hay: `${s.name} ${u.label} ${[...u.codes].join(' ')}`.toLowerCase()})));

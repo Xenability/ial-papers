@@ -126,6 +126,12 @@ let code = scripts.join('\n;\n') + `
     console.log('download-all modal matching:', mm.length, 'files');
     closeDl();
 
+    // mental recovery cards
+    if (!RECOVERY || RECOVERY.length !== 5) throw new Error('RECOVERY bad');
+    const rp = recoveryPage();
+    if (!rp.includes('Cyclic Sighing') || !rp.includes('Protocol') || !rp.includes('Exercise Snacks')) throw new Error('recoveryPage bad');
+    console.log('recovery page OK (' + Math.round(rp.length/1024) + ' KB)');
+
     // search index sanity
     if (!UNIT_INDEX || !UNIT_INDEX.length) throw new Error('UNIT_INDEX empty');
     console.log('search index entries:', UNIT_INDEX.length);
