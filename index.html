@@ -389,6 +389,10 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
     <div class="dlhead"><b>⬇ Download all papers</b><button class="tool danger" id="dlClose">✕</button></div>
     <div class="dlbody">
       <div class="dlrow">
+        <label>Subject <select id="dlSubject"></select></label>
+        <label>Unit <select id="dlUnit"></select></label>
+      </div>
+      <div class="dlrow">
         <label>From <select id="dlFrom"></select></label>
         <label>to <select id="dlTo"></select></label>
       </div>
@@ -399,7 +403,7 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
       </div>
       <div class="dlcount" id="dlCount"></div>
       <button class="btn primary" id="dlGo">⬇ Download ZIP</button>
-      <div class="dlnote">Downloads every matching paper across all subjects, organised into subject/unit folders. Very large ranges can take a while and use a lot of memory — check the count above first.</div>
+      <div class="dlnote">Downloads the selected subject + unit's papers in the chosen year range, organised into subject/unit folders. Large ranges can take a while — check the count above first.</div>
     </div>
   </div>
 </div>
@@ -877,9 +881,23 @@ function dlTypes(){
   if ($('#dlER').checked) t.push('ER');
   return t;
 }
+function dlSubjects(){ return subjects.filter(s => s.present > 0); }
+function fillDlUnits(){
+  const subj = subjects.find(s => s.name === $('#dlSubject').value);
+  const box = $('#dlUnit');
+  const units = subj ? subj.units.filter(u => u.present > 0) : [];
+  box.innerHTML = units.map(u => `<option value="${esc(u.code)}">${esc(u.label)}</option>`).join('');
+  if (subj && S.unit && units.some(u => u.code === S.unit.code)) box.value = S.unit.code;
+}
 function dlMatching(){
+  const subjName = $('#dlSubject').value;
+  const unitCode = $('#dlUnit').value;
   const from = +$('#dlFrom').value, to = +$('#dlTo').value, types = dlTypes();
+  const subj = subjects.find(s => s.name === subjName);
+  const unit = subj && subj.units.find(u => u.code === unitCode);
   return PRESENT.filter(x => {
+    if (x.s !== subjName) return false;
+    if (unit && !unit.codes.has(x.u)) return false;
     if (!types.includes(x.t)) return false;
     const y = +(x.ss || '').slice(0, 4);
     return y >= from && y <= to;
@@ -894,6 +912,11 @@ function updateDlCount(){
 function openDl(){
   const years = [...new Set(PRESENT.map(x => (x.ss || '').slice(0, 4)))].filter(Boolean).map(Number).sort((a, b) => a - b);
   if (!years.length){ toast('No papers yet'); return; }
+  const subjBox = $('#dlSubject');
+  const subs = dlSubjects();
+  subjBox.innerHTML = subs.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  if (S.subject && subs.some(s => s.name === S.subject)) subjBox.value = S.subject;
+  fillDlUnits();
   const from = $('#dlFrom'), to = $('#dlTo');
   from.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
   to.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
@@ -909,6 +932,8 @@ function closeDl(){
 $('#dlAllBtn').addEventListener('click', openDl);
 $('#dlClose').onclick = closeDl;
 $('#dlBack').onclick = closeDl;
+$('#dlSubject').addEventListener('change', () => { fillDlUnits(); updateDlCount(); });
+$('#dlUnit').addEventListener('change', updateDlCount);
 $('#dlFrom').addEventListener('change', updateDlCount);
 $('#dlTo').addEventListener('change', updateDlCount);
 $('#dlQP').addEventListener('change', updateDlCount);
@@ -923,7 +948,7 @@ $('#dlGo').onclick = async () => {
   toast(`Zipping ${items.length} papers…`);
   const entries = await fetchEntries(items, x => `${x.s}/${x.u}/${x.f.split('/').pop() || `${x.u}-${x.t}.pdf`}`);
   if (!entries.length){ toast('Could not read the files'); btn.disabled = false; btn.textContent = '⬇ Download ZIP'; return; }
-  const size = saveZip(entries, `IAL-papers_${$('#dlFrom').value}-${$('#dlTo').value}_${types.join('+')}.zip`);
+  const size = saveZip(entries, `IAL-papers_${$('#dlSubject').value.replace(/\s+/g, '-')}_${$('#dlUnit').value}_${$('#dlFrom').value}-${$('#dlTo').value}_${types.join('+')}.zip`);
   closeDl();
   toast(`Saved ${entries.length} papers (${(size / 1048576).toFixed(1)} MB)`);
 };
