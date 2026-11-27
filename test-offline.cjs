@@ -118,6 +118,14 @@ let code = scripts.join('\n;\n') + `
     if (!absoluteUrl(qp.f).startsWith('https://xenability.github.io/ial-papers/papers/')) throw new Error('absoluteUrl failed: ' + absoluteUrl(qp.f));
     console.log('mobile google-viewer path OK');
 
+    // download-all modal (year range + QP/MS/ER checkboxes)
+    $('#dlQP').checked = $('#dlMS').checked = $('#dlER').checked = true;
+    openDl();
+    const mm = dlMatching();
+    if (!mm.length) throw new Error('dlMatching empty');
+    console.log('download-all modal matching:', mm.length, 'files');
+    closeDl();
+
     // search index sanity
     if (!UNIT_INDEX || !UNIT_INDEX.length) throw new Error('UNIT_INDEX empty');
     console.log('search index entries:', UNIT_INDEX.length);

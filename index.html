@@ -219,6 +219,23 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
   .pc-btn{min-height:48px}
 }
 
+/* ---------- download-all modal ---------- */
+.modal{position:fixed;inset:0;z-index:70;display:none}
+.modal.open{display:block}
+.dlpanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);animation:panelUp .3s var(--ease) both}
+.dlhead{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlhead b{font-weight:800}
+.dlbody{padding:18px;display:flex;flex-direction:column;gap:16px}
+.dlrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.dlrow label{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:600;font-size:.9rem}
+.dlrow select{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-weight:600;font-size:.95rem;outline:none}
+.dlchecks{display:flex;gap:18px;flex-wrap:wrap}
+.dlcheck{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);font-weight:600;font-size:.95rem}
+.dlcheck input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+.dlcount{color:var(--faint);font-size:.86rem;min-height:1.2em}
+.dlnote{color:var(--faint);font-size:.78rem;line-height:1.5}
+@media (pointer:coarse){ .dlrow select{padding:12px 14px} }
+
 /* ---------- misc ---------- */
 .foot{text-align:center;color:var(--faint);font-size:.8rem;padding:0 20px 40px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:#10b981;color:#fff;font-weight:700;padding:12px 20px;border-radius:14px;opacity:0;transition:.4s var(--ease);z-index:90;box-shadow:0 16px 40px -14px rgba(16,185,129,.6);pointer-events:none}
@@ -257,6 +274,7 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
       <a href="#browse">Browse</a>
     </div>
     <button class="iconbtn" id="missingBtn" title="Show not-downloaded papers" aria-pressed="false">👻</button>
+    <button class="iconbtn" id="dlAllBtn" title="Download all papers by year range" aria-label="Download all papers">⬇</button>
     <button class="iconbtn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">🌙</button>
   </div>
 </nav>
@@ -362,6 +380,27 @@ kbd{font-size:.75rem;color:var(--faint);border:1px solid var(--line);border-radi
       </div>
     </div>
     <div class="frames" id="frames"></div>
+  </div>
+</div>
+
+<div class="modal" id="dlModal" role="dialog" aria-modal="true" aria-label="Download all papers">
+  <div class="vback" id="dlBack"></div>
+  <div class="dlpanel">
+    <div class="dlhead"><b>⬇ Download all papers</b><button class="tool danger" id="dlClose">✕</button></div>
+    <div class="dlbody">
+      <div class="dlrow">
+        <label>From <select id="dlFrom"></select></label>
+        <label>to <select id="dlTo"></select></label>
+      </div>
+      <div class="dlchecks">
+        <label class="dlcheck"><input type="checkbox" id="dlQP" checked> Question papers</label>
+        <label class="dlcheck"><input type="checkbox" id="dlMS" checked> Mark schemes</label>
+        <label class="dlcheck"><input type="checkbox" id="dlER" checked> Examiner reports</label>
+      </div>
+      <div class="dlcount" id="dlCount"></div>
+      <button class="btn primary" id="dlGo">⬇ Download ZIP</button>
+      <div class="dlnote">Downloads every matching paper across all subjects, organised into subject/unit folders. Very large ranges can take a while and use a lot of memory — check the count above first.</div>
+    </div>
   </div>
 </div>
 
@@ -792,13 +831,7 @@ function makeZip(entries){
   parts.push(...central, new Uint8Array(end.buffer));
   return new Blob(parts, {type: 'application/zip'});
 }
-async function downloadAll(){
-  if (location.protocol === 'file:'){
-    toast('Bulk download works on the hosted site (or a local web server)'); return;
-  }
-  const items = papersFor().filter(x => x.p && (x.t === 'QP' || x.t === 'MS'));
-  if (!items.length){ toast('No QP / MS papers in this selection'); return; }
-  toast(`Zipping ${items.length} papers…`);
+async function fetchEntries(items, nameFor){
   const entries = [];
   let cursor = 0;
   const workers = Array.from({length: Math.min(6, items.length)}, async () => {
@@ -806,20 +839,94 @@ async function downloadAll(){
       const x = items[cursor++];
       try {
         const buf = await (await fetch(x.f)).arrayBuffer();
-        if (buf.byteLength > 0) entries.push({name: (x.f.split('/').pop() || `${x.u}-${x.t}.pdf`), data: new Uint8Array(buf)});
+        if (buf.byteLength > 0) entries.push({name: nameFor(x), data: new Uint8Array(buf)});
       } catch {}
     }
   });
   await Promise.all(workers);
-  if (!entries.length){ toast('Could not read the files'); return; }
+  return entries;
+}
+function saveZip(entries, filename){
   const zip = makeZip(entries);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(zip);
-  a.download = `${S.subject.replace(/\s+/g, '-')}_${S.unit.label.replace(/\s+/g, '-')}_${S.session === 'all' ? 'all' : S.session}_QP-MS.zip`;
+  a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast(`Saved ${entries.length} papers (${(zip.size / 1048576).toFixed(1)} MB)`);
+  return zip.size;
 }
+async function downloadAll(){
+  if (location.protocol === 'file:'){
+    toast('Bulk download works on the hosted site (or a local web server)'); return;
+  }
+  const items = papersFor().filter(x => x.p && (x.t === 'QP' || x.t === 'MS'));
+  if (!items.length){ toast('No QP / MS papers in this selection'); return; }
+  toast(`Zipping ${items.length} papers…`);
+  const entries = await fetchEntries(items, x => x.f.split('/').pop() || `${x.u}-${x.t}.pdf`);
+  if (!entries.length){ toast('Could not read the files'); return; }
+  const size = saveZip(entries, `${S.subject.replace(/\s+/g, '-')}_${S.unit.label.replace(/\s+/g, '-')}_${S.session === 'all' ? 'all' : S.session}_QP-MS.zip`);
+  toast(`Saved ${entries.length} papers (${(size / 1048576).toFixed(1)} MB)`);
+}
+
+/* ---------- download-all modal (year range + QP/MS/ER) ---------- */
+const dlModal = $('#dlModal');
+function dlTypes(){
+  const t = [];
+  if ($('#dlQP').checked) t.push('QP');
+  if ($('#dlMS').checked) t.push('MS');
+  if ($('#dlER').checked) t.push('ER');
+  return t;
+}
+function dlMatching(){
+  const from = +$('#dlFrom').value, to = +$('#dlTo').value, types = dlTypes();
+  return PRESENT.filter(x => {
+    if (!types.includes(x.t)) return false;
+    const y = +(x.ss || '').slice(0, 4);
+    return y >= from && y <= to;
+  });
+}
+function updateDlCount(){
+  const items = dlMatching();
+  const mb = items.reduce((s, x) => s + (x.z || 400), 0) / 1024;
+  $('#dlCount').textContent = items.length ? `${items.length} files · ~${mb.toFixed(0)} MB` : 'No files in this range';
+  $('#dlGo').disabled = !items.length;
+}
+function openDl(){
+  const years = [...new Set(PRESENT.map(x => (x.ss || '').slice(0, 4)))].filter(Boolean).map(Number).sort((a, b) => a - b);
+  if (!years.length){ toast('No papers yet'); return; }
+  const from = $('#dlFrom'), to = $('#dlTo');
+  from.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+  to.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+  from.value = years[0]; to.value = years[years.length - 1];
+  updateDlCount();
+  dlModal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeDl(){
+  dlModal.classList.remove('open');
+  document.body.style.overflow = '';
+}
+$('#dlAllBtn').addEventListener('click', openDl);
+$('#dlClose').onclick = closeDl;
+$('#dlBack').onclick = closeDl;
+$('#dlFrom').addEventListener('change', updateDlCount);
+$('#dlTo').addEventListener('change', updateDlCount);
+$('#dlQP').addEventListener('change', updateDlCount);
+$('#dlMS').addEventListener('change', updateDlCount);
+$('#dlER').addEventListener('change', updateDlCount);
+$('#dlGo').onclick = async () => {
+  if (location.protocol === 'file:'){ toast('Bulk download needs the hosted site'); return; }
+  const items = dlMatching();
+  if (!items.length){ toast('Nothing to download'); return; }
+  const btn = $('#dlGo'); const types = dlTypes();
+  btn.disabled = true; btn.textContent = 'Zipping…';
+  toast(`Zipping ${items.length} papers…`);
+  const entries = await fetchEntries(items, x => `${x.s}/${x.u}/${x.f.split('/').pop() || `${x.u}-${x.t}.pdf`}`);
+  if (!entries.length){ toast('Could not read the files'); btn.disabled = false; btn.textContent = '⬇ Download ZIP'; return; }
+  const size = saveZip(entries, `IAL-papers_${$('#dlFrom').value}-${$('#dlTo').value}_${types.join('+')}.zip`);
+  closeDl();
+  toast(`Saved ${entries.length} papers (${(size / 1048576).toFixed(1)} MB)`);
+};
 
 /* ---------- search ---------- */
 const UNIT_INDEX = subjects.flatMap(s => s.units.map(u => ({subj: s.name, unit: u, hay: `${s.name} ${u.label} ${[...u.codes].join(' ')}`.toLowerCase()})));
@@ -909,7 +1016,10 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' && !typing && !$('#viewer').classList.contains('open')){
     e.preventDefault(); qInput.focus(); qInput.select();
   }
-  if (e.key === 'Escape' && $('#viewer').classList.contains('open')) closeViewer();
+  if (e.key === 'Escape'){
+    if ($('#viewer').classList.contains('open')) closeViewer();
+    if (dlModal.classList.contains('open')) closeDl();
+  }
 });
 $('#closeBtn').onclick = closeViewer;
 $('#vback').onclick = closeViewer;
